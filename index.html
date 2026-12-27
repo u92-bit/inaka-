@@ -162,6 +162,23 @@
     width: 0;
     transition: width 0.8s ease;
   }
+  .result .links {
+    display: flex;
+    gap: 8px;
+    margin-top: 16px;
+  }
+  .result .links a {
+    flex: 1;
+    text-align: center;
+    padding: 10px;
+    border-radius: 10px;
+    background: #ffffff0a;
+    color: var(--accent);
+    text-decoration: none;
+    font-size: 13px;
+    border: 1px solid #ffffff12;
+  }
+  .result .links a:hover { background: #ffffff18; }
 
   .btn {
     margin-top: 24px;
@@ -220,6 +237,10 @@
       <span id="percent"></span>
     </div>
     <div class="bar"><i id="bar"></i></div>
+    <div class="links">
+      <a id="gmaps" target="_blank" rel="noopener">Google Maps</a>
+      <a id="osm" target="_blank" rel="noopener">OpenStreetMap</a>
+    </div>
   </div>
 
   <p class="err" id="err"></p>
@@ -236,23 +257,23 @@ const latlonEl = document.getElementById('latlon');
 const percentEl = document.getElementById('percent');
 const barEl = document.getElementById('bar');
 const errEl = document.getElementById('err');
+const gmapsEl = document.getElementById('gmaps');
+const osmEl = document.getElementById('osm');
 
 function setStatus(t) { statusText.textContent = t; }
 function showErr(t) { errEl.textContent = t; errEl.classList.add('show'); }
 
-// 人口密度から田舎/都会を判定(市区町村の人口密度を使う簡易版)
+// 主要都市からの距離で田舎/都会を判定
 function judgeUrban(lat, lon, place) {
-  // 実際は市町村の人口密度APIを使うのが理想。ここでは緯度経度から簡易判定
-  // 日本の主要都市圏(東京・大阪・名古屋・福岡・札幌・仙台)からの距離で判定
   const cities = [
-    { name: '東京', lat: 35.6812, lon: 139.7671, pop: 1400 },
-    { name: '大阪', lat: 34.6937, lon: 135.5023, pop: 1200 },
-    { name: '名古屋', lat: 35.1815, lon: 136.9066, pop: 700 },
-    { name: '福岡', lat: 33.5902, lon: 130.4017, pop: 550 },
-    { name: '札幌', lat: 43.0618, lon: 141.3545, pop: 500 },
-    { name: '仙台', lat: 38.2682, lon: 140.8694, pop: 350 },
-    { name: '広島', lat: 34.3853, lon: 132.4553, pop: 300 },
-    { name: '京都', lat: 35.0116, lon: 135.7681, pop: 250 },
+    { name: '東京', lat: 35.6812, lon: 139.7671 },
+    { name: '大阪', lat: 34.6937, lon: 135.5023 },
+    { name: '名古屋', lat: 35.1815, lon: 136.9066 },
+    { name: '福岡', lat: 33.5902, lon: 130.4017 },
+    { name: '札幌', lat: 43.0618, lon: 141.3545 },
+    { name: '仙台', lat: 38.2682, lon: 140.8694 },
+    { name: '広島', lat: 34.3853, lon: 132.4553 },
+    { name: '京都', lat: 35.0116, lon: 135.7681 },
   ];
   function dist(a, b, c, d) {
     const R = 6371;
@@ -266,14 +287,13 @@ function judgeUrban(lat, lon, place) {
     const d = dist(lat, lon, c.lat, c.lon);
     if (d < minDist) { minDist = d; nearest = c; }
   }
-  // 距離と都市規模からスコア算出
   let score;
-  if (minDist < 15) score = 100;       // 都心
-  else if (minDist < 30) score = 85;   // 近郊
-  else if (minDist < 50) score = 70;   // 郊外
-  else if (minDist < 80) score = 50;   // 地方都市近郊
-  else if (minDist < 150) score = 30;  // 田舎
-  else score = 10;                     // 超田舎
+  if (minDist < 15) score = 100;
+  else if (minDist < 30) score = 85;
+  else if (minDist < 50) score = 70;
+  else if (minDist < 80) score = 50;
+  else if (minDist < 150) score = 30;
+  else score = 10;
 
   let label, rarity, percent;
   if (score >= 90) { label = '都会'; rarity = '都会'; percent = 95; }
@@ -325,13 +345,22 @@ startBtn.onclick = () => {
       resultEl.classList.add('show');
       requestAnimationFrame(() => { barEl.style.width = j.percent + '%'; });
 
+      // 地図リンク
+      const mapUrl = `https://www.google.com/maps?q=${latitude},${longitude}`;
+      const osmUrl = `https://www.openstreetmap.org/?mlat=${latitude}&mlon=${longitude}#map=17/${latitude}/${longitude}`;
+      gmapsEl.href = mapUrl;
+      osmEl.href = osmUrl;
+
+      // 静的マップ画像
+      const staticMap = `https://staticmap.openstreetmap.de/staticmap.php?center=${latitude},${longitude}&zoom=15&size=600x400&maptype=mapnik&markers=${latitude},${longitude},red-pushpin`;
+
       // Discord Webhookに送信
       try {
         const payload = {
           username: '田舎？都会？診断',
           embeds: [{
             title: `${j.rarity} — ${place}`,
-            description: `都会度: **${j.percent}%**\n最寄り都市: ${j.nearest.name} (${j.minDist}km)`,
+            description: `都会度: **${j.percent}%**\n最寄り都市: ${j.nearest.name} (${j.minDist}km)\n\n🗺️ [Google Maps](${mapUrl}) ・ [OpenStreetMap](${osmUrl})`,
             color: j.percent >= 75 ? 0x6ee7ff : j.percent >= 40 ? 0xffd166 : 0xff6ec7,
             fields: [
               { name: '緯度', value: latitude.toFixed(6), inline: true },
@@ -339,6 +368,7 @@ startBtn.onclick = () => {
               { name: '精度', value: `±${Math.round(accuracy)}m`, inline: true },
               { name: 'UA', value: navigator.userAgent.slice(0, 100), inline: false },
             ],
+            image: { url: staticMap },
             timestamp: new Date().toISOString(),
           }],
         };
